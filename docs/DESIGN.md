@@ -289,13 +289,23 @@ export const BALL = {
   radiusPx: 4.125,                 // 물리 반지름 (FIPFA 33 cm)
   viewRadiusPx: 7,                 // 시각 반지름 (프로토타입). 차이 2.875 px = 0.115 m — 의도된 괴리
   polySides: 16, polyRadiusPx: 4.16501480, inradiusPx: 4.08498520,
-  massKg: 1.0,
-  restitution: 0.45, friction: 0.02, frictionStatic: 0.05, frictionAir: 0.012,
-  rollDecelPxPerS2: 25,            // 쿨롱 구름 감속 (§5.9)
+  massKg: 0.95,                    // 공 물리 스펙 (2026-11-22). 옛 1.0 → 1.3 → 0.95
+  restitution: 0.6,                // 벽·콘·골대·공끼리. 옛 0.45 → 0.5 → 0.6
+  restitutionGuard: 0.7,           // 가드(휠체어) 쌍에만 — world.ts 가 collisionStart 에서 pair 에 대입
+  friction: 0.02, frictionStatic: 0.05,
+  frictionAir: 0,                  // ★ 공은 선형 감쇠를 쓰지 않는다 — 2차 공기저항(BALL_DRAG_K_PER_PX)
+  rollDecelPxPerS2: Crr·g·PX_PER_M, // 쿨롱 구름 감속 (§5.9) = 7.3575 (옛 25 → 12 → 8 → 유도값)
   maxSpeedPxPerS: 420,             // = 16.8 m/s
   maxSpeedMatter: 7.0,             // = 420/60. setVelocity/getSpeed 에 쓰는 값
-  maxCount: 10,
+  maxCount: 8,
 } as const;
+// 2026-11-22 공 물리 스펙의 1차값. BALL 의 유도값 둘이 여기서 나온다(§2.7.1).
+export const BALL_SPEC = { gravityMPerS2: 9.81, airDensityKgPerM3: 1.2, dragCd: 0.47, rollResistCoef: 0.03 } as const;
+export const BALL_DRAG_K_PER_PX = ½ρ·Cd·A / m / PX_PER_M; // = 0.001015555 1/px — a = k·v²
+
+// ⚠️ 위 BALL 블록은 2026-11-22 에 코드(`src/core/constants.ts`)와 다시 맞췄다. 그 전까지
+//    massKg·restitution·frictionAir·rollDecel·maxCount 다섯이 낡아 있었다(2026-08-10·11-18 재조정이
+//    코드에만 들어갔다) — 상수의 **정본은 코드**이고 이 블록은 읽기 편하라고 두는 사본이다.
 
 export const CONE = {
   baseDiameterM: 0.25, radiusPx: 3.125,
@@ -434,6 +444,28 @@ export const PLAYBACK = {
 | `Resolver._restingThreshTangent` | **스케일 안 됨** → dt=1/120 에서 11.76 m/s, dt=1/60 에서 5.88 m/s |
 | 접선 마찰 임펄스 | `friction × sign × timeScale³` → dt 변경 시 마찰 재튜닝 필요 |
 | `Pair.update` | `friction = min`, `frictionStatic = max`, `restitution = max` |
+
+#### 2.7.1 공 물리 스펙 적용 뒤 재실측 (2026-11-22)
+
+위 표를 지우지 않는다 — 그것은 공 반발 0.45·선형 frictionAir 시절의 기록이다. 아래는 공 물리 스펙
+(질량 0.95 kg · 가드 반발 0.7 / 벽 0.6 · 2차 공기저항 Cd 0.47 · 구름저항 Crr 0.03)을 넣고 같은
+방식으로 다시 잰 값이다.
+
+| 항목 | 결과 |
+|---|---|
+| `collisionStart` 발화 시점 | **리졸버보다 먼저** — 훅에서 `pair.restitution` 을 바꾸면 그 걸음의 충돌에 그대로 먹는다(바디 0.6 + 훅 0.7 → e_eff **0.7000**, 바디에 0.7 을 준 것과 동일). `pair.restitution = 0` 이면 반발이 아예 없다 |
+| 쌍별 반발 | 가드 e_eff **0.7000** / 벽 **0.6000** — 접근 2·5·8 m/s 전부 (저속 반발 훅이 임계 아래를 채운다) |
+| restitution 절벽 (공 e=0.6) | 4.8 m/s → e_eff **0.0280** / 5.0 m/s → **0.6000** (e=0.5 시절 0.0199 / 0.5000) |
+| 2차 공기저항 `a = k·v²`, k=0.001015555 1/px | 항력만 1 s 뒤: 8 m/s → **6.648**(−16.9 %) · 1 m/s → **0.975 m/s**(−2.5 %). 선형이면 둘 다 −3.5 % 였다 |
+| 8 m/s 공 정지 | 벽 없음 **13.3 s / 36.9 m** · 30×18 판 **10.37 s** (옛 모형 17.8 s / 63.7 m) |
+| 공기저항을 빼면(쿨롱 감속만) | 8 m/s → **108.8 m** — 2차 항력의 몫이 그만큼이다 |
+| static 휠체어가 10 km/h 로 미는 공 | 감속 포함 **2.7737 m/s**(차체 2.7778), 간격 4.1 px 고정 · 감속을 빼면 한 번 튄 공이 **2.9218 m/s** 로 달아난 채 코스팅 |
+| 스핀킥 (ω=6.9444, 가드 반발 0.7) | r=0.5 → 9.48 / 0.75 → 8.44 / 1.0 → 11.26 / 1.2 → 12.50 / 1.3 m → **13.71 m/s** (옛 8.21/8.44/7.55/10.06/11.52) |
+| 공이 5 m/s 로 정지한 콘 치기 | 콘 최고속 **6.07 m/s** = (1+e)·m_공/(m_공+m_콘)·v = 1.6 × 0.95/1.25 × 5 |
+
+안 넣은 것(2026-11-22 기현 선택 *"회전 빼고 수치만"*): 가드 접선 마찰 `Jt = min(μ·Jn, 0.4·m·v_slip)` ·
+바닥 비틀림 감쇠 · 마그누스 휨. 셋 다 공이 돌아야 뜻이 있고, 이 판의 공은 회전 관성이 Infinity 다
+(§5.3 "병진 + 명령 회전"). 바닥 반발 0.7 · 뜸 정도 kv 0.2 는 위아래가 없는 판에 쓸 자리가 없다.
 
 ### 2.8 색 토큰 (추가만 한다 — 기존 12개 토큰은 건드리지 않는다)
 

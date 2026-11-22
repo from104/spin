@@ -3,6 +3,8 @@
 // 를 포함하지만 블록 안 어디서도 쓰지 않아 noUnusedLocals(tsconfig.app.json) 에서 TS6133 로 실패한다.
 // 값은 전부 리터럴로 그대로 옮기고, 쓰이지 않는 이 import 만 제거했다.
 // 2026-11-17 — PX_PER_M 은 다시 들어왔다: 맨 아래 `DRIVE`(휠체어 조정 모드)만 유도값이다(그 머리말이 근거).
+// 2026-11-22 — 유도값이 둘 늘었다: `BALL.rollDecelPxPerS2`(= Crr·g·PX_PER_M) 와 `BALL_DRAG_K_PER_PX`.
+// 둘 다 공 물리 스펙의 1차값(Crr·Cd·ρ·g)에서 나온다 — 손으로 적으면 스펙과 조용히 어긋난다(AGENTS §3).
 
 import { PX_PER_M } from './units.ts';
 
@@ -61,6 +63,26 @@ export const CHAIR = {
   frictionStatic: 0.5,
 } as const;
 
+/** ── 공 물리 스펙 (2026-11-22 기현 지시: *"공 물리 스팩 적용"*) ─────────────────────────────
+ *  출처는 기현님이 만든 「파워사커 공 물리 시뮬레이터」 — 지름 33 cm 속 빈 공(관성모멘트 ⅔mr²)이
+ *  가드에 맞아 체육관 바닥을 미끄러지고 구르는 과정을 1 ms 로 적분하는 3D 모형이다. 그 가운데
+ *  **위아래가 없는 2D 전술판에 뜻이 있는 것만** 옮긴다.
+ *
+ *  들어온 것: 질량 0.95 kg · 반발(가드 0.7 / 벽 0.6) · 2차 공기저항(Cd 0.47) · 구름저항 Crr 0.03.
+ *  안 들어온 것(2026-11-22 기현 선택 *"회전 빼고 수치만"*): 가드 접선 마찰 Jt = min(μ·Jn, 0.4·m·v_slip) ·
+ *  바닥 비틀림 감쇠 · 마그누스 휨. 셋 다 **공이 돌아야** 뜻이 있는데 이 판의 공은 회전 관성이
+ *  Infinity 다(`physics/bodies.ts` §5.3 — "병진 + 명령 회전" 결정은 살아 있다).
+ *  쓸 자리가 없는 것: 바닥 반발 0.7 · 공 뜸 정도 kv 0.2 — 판에는 위아래가 없다. */
+export const BALL_SPEC = {
+  gravityMPerS2: 9.81,
+  airDensityKgPerM3: 1.2,
+  /** 구(球) 항력계수. 33 cm 공이 8 m/s 면 Re ≈ 1.8e5 로 항력위기 아래라 0.47 이 그 구간 값이다. */
+  dragCd: 0.47,
+  /** 구름저항계수 Crr — 공기주입식 공과 체육관 바닥. 아래 frictionAir 머리말이 적어 둔
+   *  추정 범위 0.01~0.03 의 상단이고, 스펙 기본값이다. */
+  rollResistCoef: 0.03,
+} as const;
+
 export const BALL = {
   diameterM: 0.33,
   radiusM: 0.165,
@@ -69,10 +91,24 @@ export const BALL = {
   polySides: 16,
   polyRadiusPx: 4.1650148,
   inradiusPx: 4.0849852,
-  massKg: 1.3, // FIPFA 실물
+  /** ── ⚠️ 2026-11-22: 옛 주석은 "FIPFA 실물" 이라 적었지만 그 출처가 없었다 ──
+   *  규칙 정본(`docs/RULES-FIPFA-2025.md` 공 절)이 적는 것은 **지름 33 cm 뿐**이다 — 무게는 Laws
+   *  본문에도 FIPFA 장비 안내에도 없다. 공 물리 스펙의 모델값 0.95 kg(조절 범위 0.5~1.5)을 따른다.
+   *  이 값이 판 거동을 바꾸는 자리는 공↔콘·공↔공·공↔골대뿐이다 — 휠체어가 미는 속도는 질량비가
+   *  사실상 무한(135 : 0.95)이라 §5.4 의 2.78 m/s 와 무관하다(실측으로 확인). */
+  massKg: 0.95,
   /** 반발 계수 — 2026-11-18 기현님: *"공의 반발 계수가 0.5는 되야함"*(0.45 → 0.5). matter 는 두 몸의 큰 값을 쓰므로
-   *  휠체어(0.1)·벽(0.1)·콘과 부딪힐 때 실효값이 이것이다. 저속(< 4.8 m/s)은 world.ts 의 §5.9 훅이 같은 값으로 보정한다. */
-  restitution: 0.5,
+   *  (§2.7 `Pair.update`: restitution = max) 휠체어(0.1)·벽(0.1)·콘과 부딪힐 때 실효값이 이것이다.
+   *  저속(< 4.8 m/s)은 world.ts 의 §5.9 훅이 같은 값으로 보정한다.
+   *  ── 2026-11-22: 공 물리 스펙의 **벽 반발 0.6** 으로 올렸다 ── 위 지시는 하한("0.5는 되야함")이라
+   *  깨지지 않는다. 가드는 스펙이 0.7 로 더 높아 쌍마다 갈리므로 `restitutionGuard` 가 따로 있다. */
+  restitution: 0.6,
+  /** 가드–공 반발 계수(공 물리 스펙). **휠체어와의 쌍에만** 쓴다 — `CHAIR.restitution`(0.1)을 올리면
+   *  휠체어끼리도 튀어 "묵직하게 밀린다"가 깨지므로, `world.ts` 가 collisionStart 에서 그 쌍의
+   *  `pair.restitution` 만 이 값으로 바꾼다. 실측: 그 훅은 리졸버보다 **먼저** 돌아 바디에 값을 준
+   *  것과 정확히 같다(e_eff 0.7000). Pair.update 가 다음 걸음에 max 로 되돌리지만, 반발이 걸리는
+   *  걸음은 첫 접촉이라 상관없다. */
+  restitutionGuard: 0.7,
   friction: 0.02,
   frictionStatic: 0.05,
   /** ⚠️ 공의 감속은 **구름저항이 주역이고 공기저항은 조역**이다(2026-08-10 기현 지시로 재조정).
@@ -93,13 +129,29 @@ export const BALL = {
    *    fA 0.0006·roll 5 → 3.2 m/s 가 2 s 에 2.59 m/s·5.8 m(평균 0.31 m/s²), 8 m/s 강슛 정지 ≈ 15 s (첫 표본 맞춤)
    *    fA 0.0006·roll 8 → 3.2 m/s 가 2 s 에 2.36 m/s·5.6 m(평균 0.42 m/s²), 30×18 m 판에서 8 m/s 강슛 정지 ≈ 11 s ← 채택(5 표본 평균)
    *  옛 기각 사유("코트를 넘어 벽을 계속 때린다")는 이제 실제 경기 거동이다 — 벽(반발 0.5)에 한두 번 튀고 선다.
-   *  frictionAir 는 matter 의 선형 감쇠라 초당 ≈ e^(−60·fA) — 0.0006 이면 0.036 /s. */
-  frictionAir: 0.0006,
-  rollDecelPxPerS2: 8, // 쿨롱 구름 감속 (§5.9) = 0.32 m/s²
+   *  frictionAir 는 matter 의 선형 감쇠라 초당 ≈ e^(−60·fA) — 0.0006 이면 0.036 /s.
+   *
+   *  ── ⚠️ 2026-11-22: 위 두 줄의 **모형**이 뒤집혔다(값을 고른 근거는 그대로 산다) ──
+   *  공 물리 스펙(`BALL_SPEC` 머리말)은 선형 감쇠 대신 **2차 공기저항** F = ½·ρ·Cd·A·v² 과 구름저항
+   *  계수 Crr 0.03 을 쓴다. 그래서 frictionAir 는 0 이고(`world.ts` applyAirDrag 가 전담) 구름 감속은
+   *  Crr·g 에서 유도한다. 위 영상 실측이 죽은 것이 아니라 **새 모형이 그 실측 안에 든다**(실측):
+   *    3.2 m/s 공이 2 s 에 2.23 m/s · 5.41 m — 평균 감속 0.48 m/s² (영상 0.43 ± 0.27 안)
+   *    옛 모형은 2.36 m/s · 5.57 m — 평균 0.42 m/s²
+   *  대가는 강슛의 꼬리다: 2차 항력은 고속에서 세므로 8 m/s 정지가 17.83 s / 63.7 m →
+   *  **13.52 s / 36.9 m** 로 짧아졌다. 상한 16.8 m/s 도 15.85 s 라 `PHYS.settleMaxMs`(20 s) 안에 선다. */
+  frictionAir: 0,
+  /** 쿨롱 구름 감속(§5.9) = Crr·g = 0.2943 m/s² = **7.3575 px/s²**. 옛 손값은 8 px/s²(0.32 m/s²)였다. */
+  rollDecelPxPerS2: BALL_SPEC.rollResistCoef * BALL_SPEC.gravityMPerS2 * PX_PER_M,
   maxSpeedPxPerS: 420, // = 16.8 m/s
   maxSpeedMatter: 7.0, // = 420/60. setVelocity/getSpeed 에 쓰는 값
   maxCount: 8, // 기현 지시 2026-08-11 (10 → 8). 트레이 상자에 남은 개수로 표시된다.
 } as const;
+
+/** 2차 공기저항 계수 k = ½·ρ·Cd·A / m  [1/px] — 가속도는 a = k·v² (px/s²). 소비자는
+ *  `physics/world.ts` 의 applyAirDrag 하나다. BALL 안에 둘 수 없어(자기 참조) 바로 아래 둔다.
+ *  A = π·0.165² = 0.0855299 m² · k_SI = 0.0253889 1/m · ÷ PX_PER_M → **0.001015555 1/px**. */
+export const BALL_DRAG_K_PER_PX =
+  (0.5 * BALL_SPEC.airDensityKgPerM3 * BALL_SPEC.dragCd * Math.PI * BALL.radiusM ** 2) / BALL.massKg / PX_PER_M;
 
 export const CONE = {
   baseDiameterM: 0.25,
@@ -175,7 +227,7 @@ export const NOTE = {
  *
  *  **실제 코트에서 골대는 고정돼 있지 않다.** 휠체어가 부딪히면 밀리도록 만들어져 있는데,
  *  안 밀리면 안전 사고가 나기 때문이다. 그래서 여기서도 static 이 아니다 —
- *  휠체어(120~150 kg)에는 밀리고 공(1.3 kg)에는 밀리지 않는 질량을 고른다.
+ *  휠체어(120~150 kg)에는 밀리고 공(0.95 kg)에는 밀리지 않는 질량을 고른다.
  *
  *  ⚠️ `massKg` 는 "그럴듯한 실물값" 이 아니라 **위 두 요구를 동시에 만족시키려고 고른 값**이다.
  *  숫자만 보고 바꾸지 말 것 — world.test.ts 의 두 거동 테스트(공에 안 밀림 / 휠체어에 밀림)가

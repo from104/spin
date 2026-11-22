@@ -1,7 +1,8 @@
 // 엔진 생성 · 개체 관리 · 포즈 read/write · freeze · 저속반발 훅. §5.4, §5.9.
 import * as Matter from 'matter-js';
-import { PHYS, BALL, CHAIR, CONE, GOAL } from '../core/constants.ts';
+import { PHYS, BALL, BALL_DRAG_K_PER_PX, CHAIR, CONE, GOAL } from '../core/constants.ts';
 import type { Vec2 } from '../core/units.ts';
+import { matterVToPxPerS, pxPerSToMatterV } from '../core/units.ts';
 import type { ChairPose } from '../model/chair.ts';
 import type { ChairId, BallId, ConeId, CastId } from '../core/ids.ts';
 import type { Bounds, PoseBuffer } from './types.ts';
@@ -69,6 +70,20 @@ export function applyRollingDecel(b: Matter.Body, decelPxPerS2: number, dtS: num
   Body.setVelocity(b, { x: (v.x * ns) / s, y: (v.y * ns) / s });
 }
 
+/** 2차 공기저항 a = k·v² (공 물리 스펙 — `BALL_SPEC` 머리말). matter 의 `frictionAir`(선형 감쇠,
+ *  지수 꼬리)를 **대신한다** — 공의 frictionAir 는 0 이다. 속도 단위가 matter(px per 16.667 ms)
+ *  이므로 px/s 로 올려 가속도를 px/s² 로 얻고(k 가 1/px 이다) 다시 matter 로 내린다 — 두 방향을
+ *  다 쓰므로 위 함수처럼 60 을 직접 쓰지 않고 units.ts 의 두 변환을 쓴다.
+ *  고속에서 세고 저속에서 약하다 — 공을 세우는 마지막 구간은 쿨롱 구름 감속이 맡는다. */
+export function applyAirDrag(b: Matter.Body, kPerPx: number, dtS: number): void {
+  const v = Body.getVelocity(b);
+  const s = Math.hypot(v.x, v.y);
+  if (s <= 0) return;
+  const vPxPerS = matterVToPxPerS(s);
+  const ns = Math.max(0, s - pxPerSToMatterV(kPerPx * vPxPerS * vPxPerS) * dtS);
+  Body.setVelocity(b, { x: (v.x * ns) / s, y: (v.y * ns) / s });
+}
+
 export interface WorldHandles {
   readonly engine: Matter.Engine;
   addChair(id: ChairId, pose: ChairPose): void;
@@ -104,6 +119,9 @@ export interface WorldHandles {
   allAtRest(eps?: number): boolean;
   applySpeedClamps(): void; // 매 substep 후 호출
   applyRollingDecel(dtS: number): void;
+  /** 공의 2차 공기저항(공 물리 스펙). 콘·골대는 여전히 matter 의 frictionAir 를 쓴다 — 스펙은
+   *  33 cm 공 하나를 재서 나온 값이라 다른 개체에 옮겨 쓸 근거가 없다. */
+  applyAirDrag(dtS: number): void;
   destroy(): void;
   /** ★ §5.13 최소 계약(WorldHandles 자체)에는 없는 확장 — drag.ts(§5.11 stepDrag 공·콘)가
    *  매 substep 현재 위치를 읽어야 하는데 WorldHandles 는 원래 pose read 를 휠체어에만
@@ -142,10 +160,16 @@ export function createWorld(courtW: number, courtH: number): WorldHandles {
       if (other.label === 'ball') continue;
       let n = p.collision.normal;
       if (p.collision.bodyA !== ball) n = { x: -n.x, y: -n.y };
+      // 쌍별 반발(2026-11-22 공 물리 스펙): 가드–공 0.7 · 그 밖(벽·콘·골대·공끼리) 0.6.
+      // `CHAIR.restitution` 을 올리면 휠체어끼리도 튀어 "묵직하게 밀린다" 가 깨지므로 **이 쌍만** 올린다.
+      // collisionStart 는 리졸버보다 **먼저** 돌므로(실측: 이 대입만으로 e_eff 0.7000) 이 걸음의 충돌에
+      // 그대로 먹고, Pair.update 가 다음 걸음에 다시 max 로 계산한다 — 반발이 걸리는 걸음은 첫 접촉이다.
+      if (other.label === 'chair') p.restitution = BALL.restitutionGuard;
       const v = Body.getVelocity(ball);
       const vn = v.x * n.x + v.y * n.y;
       if (vn < -PHYS.lowSpeedBounceMinMatter && vn >= -PHYS.restingThreshMatter) {
-        const j = -(1 + BALL.restitution) * vn;
+        // 리졸버가 쓸 값과 **같은** 쌍별 반발을 쓴다(위에서 가드면 0.7 로 바뀌어 있다).
+        const j = -(1 + p.restitution) * vn;
         Body.setVelocity(ball, { x: v.x + n.x * j, y: v.y + n.y * j });
       }
     }
@@ -278,6 +302,12 @@ export function createWorld(courtW: number, courtH: number): WorldHandles {
         const decel =
           b.label === 'ball' ? BALL.rollDecelPxPerS2 : b.label === 'cone' ? CONE.rollDecelPxPerS2 : undefined;
         if (decel !== undefined) applyRollingDecel(b, decel, dtS);
+      }
+    },
+    applyAirDrag(dtS) {
+      for (const b of bodies.values()) {
+        if (b.isStatic || b.label !== 'ball') continue;
+        applyAirDrag(b, BALL_DRAG_K_PER_PX, dtS);
       }
     },
     destroy() {

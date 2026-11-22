@@ -4,6 +4,7 @@ import * as Matter from 'matter-js';
 import { createPhysicsWorld, DEFAULT_DRAG_LIMITS, GOAL_ID_PREFIX } from './index.ts';
 import * as dragModule from './drag.ts';
 import * as loopModule from './loop.ts';
+import * as worldModule from './world.ts';
 import { BALL, CHAIR, PHYS } from '../core/constants.ts';
 import type { ChairId, BallId, StepId } from '../core/ids.ts';
 import type { DrillCast, DrillStep } from '../model/drill.ts';
@@ -353,5 +354,38 @@ describe('속도 상한은 휠체어에만 걸린다 (기현 지시 2026-08-11)'
   it('공은 0.1초 만에 파워체어 상한 거리보다 훨씬 멀리 간다', () => {
     // 상한이 걸렸다면 0.1초에 약 6.9px 이다. 그보다 한 자릿수 위로 움직여야 한다.
     expect(ballTravel(DEFAULT_DRAG_LIMITS)).toBeGreaterThan(DEFAULT_DRAG_LIMITS.vLinPxPerS * 0.1 * 10);
+  });
+});
+
+// ── substep 배선 — 공의 감속은 실제 루프가 걸어 준다 (2026-11-22 공 물리 스펙) ─────────────
+//
+// ⚠️ 이 테스트를 지우면 새는 버그: `substep()` 에서 world.applyRollingDecel·applyAirDrag 호출을
+//    빼도 물리 단위 테스트는 **전부 초록이다** — world.test.ts 의 하네스들이 그 둘을 스스로
+//    부르기 때문이다. 실기에서만 공이 감속 없이 굴러 8 m/s 강슛이 37 m 가 아니라 끝없이 간다
+//    (쿨롱 감속만 남겨도 108.8 m — 2차 공기저항의 몫이 그만큼이다, world.test.ts 실측 주석).
+describe('substep 배선 — 감속 훅이 실제 루프에 걸려 있다', () => {
+  it('step(dtS) 한 번이 applyRollingDecel · applyAirDrag 를 substep 마다 부른다', () => {
+    const real = worldModule.createWorld;
+    const calls: string[] = [];
+    vi.spyOn(worldModule, 'createWorld').mockImplementation((w: number, h: number) => {
+      const handles = real(w, h);
+      return {
+        ...handles,
+        applyRollingDecel: (dtS: number) => {
+          calls.push('roll');
+          handles.applyRollingDecel(dtS);
+        },
+        applyAirDrag: (dtS: number) => {
+          calls.push('drag');
+          handles.applyAirDrag(dtS);
+        },
+      };
+    });
+
+    const api = createPhysicsWorld(4000, 4000);
+    api.load(makeCast(), makeStep(), mode);
+    api.step(PHYS.dtS); // 고정 dt 한 걸음 = substep 하나
+    expect(calls).toEqual(['roll', 'drag']);
+    api.dispose();
   });
 });

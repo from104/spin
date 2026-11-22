@@ -1,13 +1,13 @@
 // §10.3 physics-world matter 통합 테스트. §2.7 실측 로그의 지뢰밭을 하나씩 회귀로 고정한다.
 import { describe, expect, it } from 'vitest';
 import * as Matter from 'matter-js';
-import { BALL, CHAIR, CONE, GOAL, INTERACT, PHYS, WALL, DEFAULT_LIMITS } from '../core/constants.ts';
+import { BALL, BALL_DRAG_K_PER_PX, CHAIR, CONE, GOAL, INTERACT, PHYS, WALL, DEFAULT_LIMITS } from '../core/constants.ts';
 import { kmhToPxPerS, matterVToPxPerS, pxPerSToMatterV, PX_PER_M } from '../core/units.ts';
 import type { ChairId, BallId, ConeId } from '../core/ids.ts';
 import type { ChairPose } from '../model/chair.ts';
 import type { Bounds, DragLimits } from './types.ts';
 import { CAT, applyStaticSurface, createBallBody, createChairBody, createConeBody, createGoalPostBody, createWalls } from './bodies.ts';
-import { ENGINE_OPTS, applyRollingDecel, clampBodySpeed, createWorld, escapePinnedAll, freezeKinematic } from './world.ts';
+import { ENGINE_OPTS, applyAirDrag, applyRollingDecel, clampBodySpeed, createWorld, escapePinnedAll, freezeKinematic } from './world.ts';
 import type { WorldHandles } from './world.ts';
 import type { DragSession } from './drag.ts';
 import { stepDrag } from './drag.ts';
@@ -125,6 +125,12 @@ describe('static 휠체어가 공을 민다(§5.4 실측)', () => {
       w.setChairPose(chairId(), pose, true);
       Engine.update(w.engine, PHYS.dtMs);
       w.applySpeedClamps();
+      // ★ 2026-11-22: 실제 루프(index.ts substep)와 **같은 순서로** 감속까지 돌려야 한다. 가드 반발이
+      // 0.7 로 오른 뒤로는 공이 가드에서 한 번 튀어 앞서 달아나는데, 감속이 없는 하네스에서는 그
+      // 달아난 속도로 영원히 코스팅해 2.9218 m/s(차체의 1.0518배)로 읽힌다(실측). 구름저항·공기저항이
+      // 있으면 달아난 공이 곧 느려져 가드가 다시 잡고, 간격 4.1 px 에서 2.7737 m/s 로 맞물린다.
+      w.applyRollingDecel(PHYS.dtS);
+      w.applyAirDrag(PHYS.dtS);
       const speedMs = (matterVToPxPerS(Body.getSpeed(ball)) / PX_PER_M) * Math.sign(ball.velocity.x || 1);
       if (Math.abs(speedMs - vLin / PX_PER_M) < 0.02 * (vLin / PX_PER_M)) steadySamples++;
       else steadySamples = 0;
@@ -134,7 +140,7 @@ describe('static 휠체어가 공을 민다(§5.4 실측)', () => {
     expect(Math.abs(lastSpeedMs - 2.7778)).toBeLessThan(0.02 * 2.7778);
   });
 
-  it('8 m/s 공이 대기 휠체어를 강타해도 사실상 제자리다 — 135 kg 대 1.3 kg', () => {
+  it('8 m/s 공이 대기 휠체어를 강타해도 사실상 제자리다 — 135 kg 대 0.95 kg', () => {
     const w = createWorld(BOUNDS.w, BOUNDS.h);
     w.addChair(chairId(), { x: 400, y: 200, theta: 0 });
     w.addBall(ballId(), { x: 300, y: 200 });
@@ -148,7 +154,7 @@ describe('static 휠체어가 공을 민다(§5.4 실측)', () => {
     }
     const after = w.chairPose(chairId());
     // 옛 계약은 "정확히 0" 이었다(static). 이제 대기 칩은 dynamic 이라 아주 조금 밀린다 —
-    // 그게 "공에는 사실상 안 밀린다" 의 실체다(135 kg 대 1.3 kg). 5 px = 0.19 m.
+    // 그게 "공에는 사실상 안 밀린다" 의 실체다(135 kg 대 0.95 kg). 5 px = 0.19 m.
     expect(Math.abs(after.x - before.x)).toBeLessThan(5);
     expect(Math.abs(after.y - before.y)).toBeLessThan(1);
     // 회전 관성이 무한이므로 각도는 **정확히** 그대로다.
@@ -177,7 +183,7 @@ function measureRebound(engine: Matter.Engine, ball: Matter.Body, approachMps: n
 }
 
 describe('저속 반발 훅(§5.9 실측 — restitution 절벽)', () => {
-  it('훅 있음: 접근 1·2·3·4·5·8·12 m/s 전부 e_eff ≥ 0.45(공 반발 0.5)', () => {
+  it('훅 있음: 접근 1·2·3·4·5·8·12 m/s 전부 e_eff ≥ 0.45(공 반발 0.6 — 벽 쌍)', () => {
     for (const mps of [1, 2, 3, 4, 5, 8, 12]) {
       const w = createWorld(500, 500); // createWorld 는 collisionStart 저속반발 훅을 자동으로 단다
       w.addBall(ballId(), { x: 480, y: 250 });
@@ -187,17 +193,72 @@ describe('저속 반발 훅(§5.9 실측 — restitution 절벽)', () => {
     }
   });
 
-  it('훅 없음(구조적 성질 문서화): 4.8 m/s 는 e_eff<0.02, 5.0 m/s 는 공 반발 계수 그대로', () => {
+  it('훅 없음(구조적 성질 문서화): 4.8 m/s 는 e_eff<0.05, 5.0 m/s 는 공 반발 계수 그대로', () => {
     const engine = Engine.create(ENGINE_OPTS); // ★ collisionStart 훅을 달지 않은 raw 엔진
     Composite.add(engine.world, createWalls(500, 500));
     const ball = createBallBody({ x: 480, y: 250 });
     Composite.add(engine.world, ball);
 
     const rebound48 = measureRebound(engine, ball, 4.8);
-    expect(rebound48 / 4.8).toBeLessThan(0.02);
+    // 2026-11-22 공 반발 0.5 → 0.6 으로 임계 미만 잔류도 0.0199 → **0.0280** 으로 같이 올랐다(실측).
+    // 보는 것은 값이 아니라 절벽 자체다 — 0.028 대 0.600 이면 여전히 20 배 넘는 단층이다.
+    expect(rebound48 / 4.8).toBeLessThan(0.05);
 
     const rebound50 = measureRebound(engine, ball, 5.0);
     expect(rebound50 / 5.0).toBeCloseTo(BALL.restitution, 1);
+  });
+});
+
+// ── 쌍별 반발 — 가드 0.7 · 벽 0.6 (2026-11-22 공 물리 스펙) ────────────────────────────────
+//
+// ⚠️ 이 테스트를 지우면 새는 버그: `BALL.restitutionGuard` 를 어떤 값으로 바꿔도, world.ts 의
+//    쌍별 대입(`if (other.label === 'chair') …`)을 **통째로 지워도** 다른 단언은 하나도 깨지지
+//    않는다(실측 돌연변이: 스핀킥 12.50/13.71 이 ±10 % 안에 그대로 남는다 — 0.6 과 0.7 의 차이가
+//    그 밴드보다 작다). 스펙이 가드와 벽을 갈라 적은 이유 자체가 아무도 안 보는 값이 된다.
+describe('쌍별 반발 — 가드가 벽보다 더 튄다(공 물리 스펙)', () => {
+  /** 정지한 **static** 휠체어(= 앱에서 드래그 중인 칩, §5.4 'push')의 앞면에 공을 수직으로 쏜다.
+   *  static 이라 가드가 밀리지 않으므로 공의 반발만 남는다. */
+  function eEffGuard(mps: number): number {
+    const w = createWorld(2000, 1000);
+    w.addChair(chairId(), { x: 900, y: 500, theta: 0 }); // 전방 +x
+    w.setChairDragging(chairId(), true);
+    w.addBall(ballId(), { x: 900 + CHAIR.pivotToFrontPx + BALL.radiusPx + 0.9, y: 500 });
+    const ball = findBody(w, 'ball');
+    Body.setVelocity(ball, { x: -pxPerSToMatterV(mps * PX_PER_M), y: 0 });
+    let maxVx = 0;
+    for (let i = 0; i < 300; i++) {
+      Engine.update(w.engine, PHYS.dtMs);
+      w.applySpeedClamps();
+      if (ball.velocity.x > maxVx) maxVx = ball.velocity.x;
+    }
+    return matterVToPxPerS(maxVx) / PX_PER_M / mps;
+  }
+
+  function eEffWall(mps: number): number {
+    const w = createWorld(1000, 1000);
+    w.addBall(ballId(), { x: 1000 - BALL.radiusPx - 0.9, y: 500 });
+    const ball = findBody(w, 'ball');
+    Body.setVelocity(ball, { x: pxPerSToMatterV(mps * PX_PER_M), y: 0 });
+    let minVx = 0;
+    for (let i = 0; i < 300; i++) {
+      Engine.update(w.engine, PHYS.dtMs);
+      w.applySpeedClamps();
+      if (ball.velocity.x < minVx) minVx = ball.velocity.x;
+    }
+    return matterVToPxPerS(Math.abs(minVx)) / PX_PER_M / mps;
+  }
+
+  // 저속 반발 훅이 임계(4.8 m/s) 아래까지 같은 쌍별 값을 채우므로 2 m/s 도 0.7/0.6 이 나온다(실측).
+  it('접근 2·5·8 m/s 전부 가드 e_eff 0.70 · 벽 0.60', () => {
+    for (const mps of [2, 5, 8]) {
+      expect(eEffGuard(mps), `가드 @${mps} m/s`).toBeCloseTo(BALL.restitutionGuard, 2);
+      expect(eEffWall(mps), `벽 @${mps} m/s`).toBeCloseTo(BALL.restitution, 2);
+    }
+  });
+
+  it('가드가 벽보다 확실히 더 튄다 — 같은 8 m/s 에서 반발 속도 차가 0.7 m/s 넘는다', () => {
+    // 값(0.7/0.6)이 아니라 **갈림**을 본다 — 쌍별 대입이 사라지면 차가 0 이 된다.
+    expect((eEffGuard(8) - eEffWall(8)) * 8).toBeGreaterThan(0.7);
   });
 });
 
@@ -213,7 +274,13 @@ describe('스핀킥(§2.7 실측: ω=6.9444 rad/s)', () => {
    *  결과가 배치 각도 이산화에 극도로 민감하다(실측: leadIn 을 0.01 rad 만 바꿔도 0.05~11 m/s
    *  로 널뛴다). 로컬 (0, r) 이면 접선 속도가 충돌 법선과 거의 나란해져 반발/마찰 임펄스로
    *  안정적으로 전달된다 — 이 배치로 r=0.5/0.75/1.0/1.2/1.3 m 다섯 값 전부가 §2.7 표
-   *  (8.21/8.44/7.55/10.06/11.52 m/s) 와 5% 이내로 일치함을 실측으로 확인했다. */
+   *  (8.21/8.44/7.55/10.06/11.52 m/s) 와 5% 이내로 일치함을 실측으로 확인했다.
+   *
+   *  ── ⚠️ 2026-11-22: 가드 반발이 0.5 → 0.7(공 물리 스펙) 로 오르면서 다섯 값이 모두 올랐다 ──
+   *  새 실측: **9.48 / 8.44 / 11.26 / 12.50 / 13.71 m/s**(같은 하네스·같은 leadIn 0.3).
+   *  올라간 몫이 고르지 않은 것(r=0.75 는 그대로, r=1.0 은 +49 %)은 위 문단이 적은 이산화 민감성
+   *  그대로다 — 이 숫자들은 "그 r 에서 나올 수 있는 속도" 가 아니라 **이 하네스의 회귀 고정값**이다.
+   *  상한(16.8 m/s) 아래이므로 클램프에 걸리지는 않는다. */
   function spinKick(radiusPx: number): number {
     const w = createWorld(4000, 4000);
     const leadIn = 0.3;
@@ -236,16 +303,16 @@ describe('스핀킥(§2.7 실측: ω=6.9444 rad/s)', () => {
     return maxSpeedMps;
   }
 
-  it('r=1.2 m(pivotToFrontPx, 30px) → 약 10.06 m/s (±10%)', () => {
+  it('r=1.2 m(pivotToFrontPx, 30px) → 약 12.50 m/s (±10%)', () => {
     const v = spinKick(CHAIR.pivotToFrontPx);
-    expect(v).toBeGreaterThan(10.06 * 0.9);
-    expect(v).toBeLessThan(10.06 * 1.1);
+    expect(v).toBeGreaterThan(12.5 * 0.9);
+    expect(v).toBeLessThan(12.5 * 1.1);
   });
 
-  it('r=1.3 m(hullRadiusPx, 32.5px) → 약 11.52 m/s (±10%)', () => {
+  it('r=1.3 m(hullRadiusPx, 32.5px) → 약 13.71 m/s (±10%)', () => {
     const v = spinKick(CHAIR.hullRadiusPx);
-    expect(v).toBeGreaterThan(11.52 * 0.9);
-    expect(v).toBeLessThan(11.52 * 1.1);
+    expect(v).toBeGreaterThan(13.71 * 0.9);
+    expect(v).toBeLessThan(13.71 * 1.1);
   });
 });
 
@@ -278,6 +345,7 @@ describe('정착(settle) 조기 종료(§5.9)', () => {
       Engine.update(w.engine, PHYS.dtMs);
       w.applySpeedClamps();
       w.applyRollingDecel(PHYS.dtS);
+      w.applyAirDrag(PHYS.dtS);
       elapsedMs += PHYS.dtMs;
     }
     // 2026-08-10 재조정: 공이 더 잘 구르도록 fA 0.012→0.004 / roll 25→12 로 바꿨다(§5.9).
@@ -285,6 +353,8 @@ describe('정착(settle) 조기 종료(§5.9)', () => {
     // 굴러가는 도중에 루프가 끊기지 않는다. **하드컷이 아니라 조기 종료로 끝난다**는
     // D32 의 취지는 그대로다(6.55 < 8).
     // 2026-11-18 영상 실측 재조정(BALL 머리말): 옛 6.55 s → ≈ 11 s. 판의 벽(반발 0.5)이 공을 세우는 몫이 크다.
+    // 2026-11-22 공 물리 스펙(2차 공기저항 + Crr 0.03 · 벽 반발 0.6): **10.37 s**(실측). 벽이 덜 먹는
+    // 대신 고속 항력이 더 먹어 거의 제자리다 — 조기 종료라는 D32 의 취지도 그대로(10.37 < 20).
     expect(elapsedMs / 1000).toBeGreaterThan(9);
     expect(elapsedMs / 1000).toBeLessThan(13);
     expect(elapsedMs).toBeLessThan(PHYS.settleMaxMs); // 하드컷에 걸리지 않는다
@@ -307,7 +377,7 @@ describe('정착(settle) 조기 종료(§5.9)', () => {
   });
 });
 
-describe('frictionAir 시정수(§2.7 실측)', () => {
+describe('공기저항 — 공은 2차(a = k·v²) · 콘은 matter 선형 frictionAir(§2.7 실측)', () => {
   function timeConstant(body: Matter.Body, engine: Matter.Engine, v0Mps: number, maxMs = 10000): number {
     Body.setVelocity(body, { x: pxPerSToMatterV(v0Mps * PX_PER_M), y: 0 });
     const target = v0Mps / Math.E;
@@ -321,12 +391,31 @@ describe('frictionAir 시정수(§2.7 실측)', () => {
     return Infinity;
   }
 
-  it('공 frictionAir → 시정수 1 / (60·fA) (0.0006 → 27.8 s)', () => {
+  /** 2026-11-22 공 물리 스펙: 공의 선형 감쇠(frictionAir)는 0 이고 2차 공기저항이 그 자리를 맡는다.
+   *  이 테스트를 지우면 새는 버그: 누가 frictionAir 를 되살려 넣어도(또는 applyAirDrag 호출을
+   *  빠뜨려도) 공은 그냥 "조금 덜/더 끈적" 해 보일 뿐 아무 단언도 깨지지 않는다. 선형과 2차를
+   *  가르는 것은 **속도마다 잃는 비율이 다르다**는 것 하나다 — 선형이면 8 m/s 와 1 m/s 가 같은
+   *  비율(초당 3.5 %)을 잃고, 2차면 8 m/s 는 17 %, 1 m/s 는 2.5 % 를 잃는다. 그 갈림을 본다. */
+  it('공: 엔진만으로는 안 느려지고, applyAirDrag 가 속도마다 다른 비율로 깎는다', () => {
     const engine = Engine.create(ENGINE_OPTS);
     const ball = createBallBody({ x: 0, y: 0 });
     Composite.add(engine.world, ball);
-    const tau = timeConstant(ball, engine, 8, 60000);
-    expect(tau / (1 / (60 * BALL.frictionAir))).toBeCloseTo(1, 1);
+    expect(BALL.frictionAir).toBe(0);
+    expect(timeConstant(ball, engine, 8, 3000)).toBe(Infinity); // 선형 감쇠가 없다
+
+    const after1s = (v0Mps: number): number => {
+      const e = Engine.create(ENGINE_OPTS);
+      const b = createBallBody({ x: 0, y: 0 });
+      Composite.add(e.world, b);
+      Body.setVelocity(b, { x: pxPerSToMatterV(v0Mps * PX_PER_M), y: 0 });
+      for (let i = 0; i < 120; i++) {
+        Engine.update(e, PHYS.dtMs);
+        applyAirDrag(b, BALL_DRAG_K_PER_PX, PHYS.dtS);
+      }
+      return matterVToPxPerS(Body.getSpeed(b)) / PX_PER_M;
+    };
+    expect(after1s(8)).toBeCloseTo(6.648, 2); // 1 s 에 −16.9 %
+    expect(after1s(1)).toBeCloseTo(0.975, 3); // 1 s 에 −2.5 %
   });
 
   it('콘 frictionAir 0.065 → 0.2522 s ±2%', () => {
@@ -577,7 +666,7 @@ describe('createWorld 의 collisionStart 훅 배선', () => {
 
 // ── 무게 위계 (§5.4, 2026-08-10 기현 지시) ────────────────────────────────────────────────
 // 전술판의 "보드게임 느낌" 은 결국 **무엇이 얼마나 밀리느냐**다. 실물 질량:
-//   휠체어(사람 포함) 120~150 kg · 공 1.3 kg · 콘 0.3 kg
+//   휠체어(사람 포함) 120~150 kg · 공 0.95 kg(2026-11-22 공 물리 스펙, 옛 1.3) · 콘 0.3 kg
 //
 // ⚠️ 이 describe 가 생기기 전에는 콘 질량을 **500 kg 으로 바꿔도 물리 테스트 71개가 전부
 //    통과했다**. 즉 질량은 어떤 테스트에도 걸려 있지 않았다 — "다 통과했으니 안전하다" 가
@@ -591,8 +680,33 @@ describe('무게 위계 — 질량이 실제로 바디에 적용된다', () => {
     expect(cone.mass).toBeCloseTo(CONE.massKg, 6);
   });
 
+  /** 질량 **값**이 걸려 있는 유일한 자리. 위 단언들은 전부 `BALL.massKg` 를 상수로 참조하므로
+   *  그 값을 1.3 으로 되돌려도 초록이다(실측 돌연변이) — 콘 질량을 500 kg 으로 바꿔도 통과했던
+   *  그 구멍과 같은 꼴이다. 공↔콘은 둘 다 dynamic 이라 질량비가 결과에 그대로 나온다:
+   *  v_cone = (1 + e)·m_공/(m_공 + m_콘)·v = 1.6 × 0.95/1.25 × 5 = 6.08 m/s (실측 6.07).
+   *  옛 1.3 kg 이면 6.50 m/s 라 ±3 % 밴드 밖이다. */
+  it('공(0.95 kg)이 5 m/s 로 콘(0.3 kg)을 치면 콘이 6.07 m/s 로 튄다(±3%)', () => {
+    const w = createWorld(2000, 1000);
+    w.addBall(ballId(), { x: 500, y: 500 });
+    w.addCone(coneId(), { x: 500 + BALL.radiusPx + CONE.radiusPx + 0.9, y: 500 });
+    const ball = findBody(w, 'ball');
+    const cone = findBody(w, 'cone');
+    Body.setVelocity(ball, { x: pxPerSToMatterV(5 * PX_PER_M), y: 0 });
+    let maxConeMps = 0;
+    for (let i = 0; i < 300; i++) {
+      Engine.update(w.engine, PHYS.dtMs);
+      w.applySpeedClamps();
+      w.applyRollingDecel(PHYS.dtS);
+      w.applyAirDrag(PHYS.dtS);
+      const s = matterVToPxPerS(Body.getSpeed(cone)) / PX_PER_M;
+      if (s > maxConeMps) maxConeMps = s;
+    }
+    expect(maxConeMps).toBeGreaterThan(6.07 * 0.97);
+    expect(maxConeMps).toBeLessThan(6.07 * 1.03);
+  });
+
   it('공이 콘보다 무겁다 — 콘은 가볍지만 마찰이 커서 멀리 못 간다', () => {
-    // 질량만 보면 콘(0.3)이 공(1.3)보다 가벼워 더 튕겨야 한다. 실제로 "콘이 공보다 덜
+    // 질량만 보면 콘(0.3)이 공(0.95)보다 가벼워 더 튕겨야 한다. 실제로 "콘이 공보다 덜
     // 민감하게" 느껴지는 이유는 마찰이다 — 아래 거동 테스트가 그 결과를 못박는다.
     expect(CONE.massKg).toBeLessThan(BALL.massKg);
     expect(CONE.friction).toBeGreaterThan(BALL.friction);
@@ -626,12 +740,14 @@ describe('무게 위계 — 같은 힘으로 밀었을 때 공이 콘보다 훨�
       Engine.update(w.engine, PHYS.dtMs);
       w.applySpeedClamps();
       w.applyRollingDecel(PHYS.dtS);
+      w.applyAirDrag(PHYS.dtS);
     }
     for (let i = 0; i < 480; i++) {
       w.setChairPose(chairId(), pose, false);
       Engine.update(w.engine, PHYS.dtMs);
       w.applySpeedClamps();
       w.applyRollingDecel(PHYS.dtS);
+      w.applyAirDrag(PHYS.dtS);
     }
     return body.position.x - startX;
   }
@@ -674,6 +790,7 @@ describe('골대 — 공에는 안 밀리고 휠체어에는 밀린다', () => {
       Engine.update(w.engine, PHYS.dtMs);
       w.applySpeedClamps();
       w.applyRollingDecel(PHYS.dtS);
+      w.applyAirDrag(PHYS.dtS);
     }
     return Math.abs(goal.position.x - GOAL_AT.x);
   }
@@ -707,6 +824,7 @@ describe('골대 — 공에는 안 밀리고 휠체어에는 밀린다', () => {
       Engine.update(w.engine, PHYS.dtMs);
       w.applySpeedClamps();
       w.applyRollingDecel(PHYS.dtS);
+      w.applyAirDrag(PHYS.dtS);
     }
     expect(goal.position.x - GOAL_AT.x).toBeGreaterThan(20);
   });
@@ -831,6 +949,7 @@ describe('공 구름 거리 — 강슛이 코트를 가로지른다', () => {
       Engine.update(w.engine, PHYS.dtMs);
       w.applySpeedClamps();
       w.applyRollingDecel(PHYS.dtS);
+      w.applyAirDrag(PHYS.dtS);
       path += Math.hypot(ball.position.x - prev.x, ball.position.y - prev.y);
       prev = { x: ball.position.x, y: ball.position.y };
       if (Body.getSpeed(ball) < PHYS.restSpeedMatter) break;
@@ -843,8 +962,17 @@ describe('공 구름 거리 — 강슛이 코트를 가로지른다', () => {
     expect(rollDistanceM()).toBeGreaterThan(15);
   });
 
-  it('그래도 무한정 가지는 않는다 — 벽 없는 긴 바닥에서도 유한 거리에 선다(D32, 2026-11-18 실측값 ≈ 60 m)', () => {
+  it('그래도 무한정 가지는 않는다 — 벽 없는 긴 바닥에서도 유한 거리에 선다(D32, 2026-11-22 실측값 ≈ 37 m)', () => {
     expect(rollDistanceM()).toBeLessThan(100);
+  });
+
+  /** 위 두 단언의 밴드(15~100 m)는 "코트를 가로지르되 무한정은 아니다" 만 본다 — 그 안에서는
+   *  Crr 을 0.03 → 0.01 로 바꾸거나(56 m) Cd 를 0.47 → 0.30 으로 낮춰도(47 m) 전부 초록이다
+   *  (실측 돌연변이). 공 물리 스펙의 두 계수가 **실제로 걸려 있는** 자리가 여기 하나다. */
+  it('공 물리 스펙의 거리 — 8 m/s 강슛은 36.9 m 에서 선다(Crr 0.03 + Cd 0.47, ±8%)', () => {
+    const d = rollDistanceM();
+    expect(d).toBeGreaterThan(34);
+    expect(d).toBeLessThan(40);
   });
 
   // (한때 "구름저항이 주역" 을 단언하려 했으나 사실이 아니다: 공기저항은 속도에 비례해

@@ -38,7 +38,7 @@ import type { HitContext, HitResult } from './hitTest.ts';
 import { grabPoint as grabPointOf } from './kinematics.ts';
 
 export { CAT, applyStaticSurface, createChairBody, createBallBody, createConeBody, createWalls } from './bodies.ts';
-export { ENGINE_OPTS, createWorld, freezeKinematic, clampBodySpeed, applyRollingDecel, escapePinnedAll } from './world.ts';
+export { ENGINE_OPTS, createWorld, freezeKinematic, clampBodySpeed, applyRollingDecel, applyAirDrag, escapePinnedAll } from './world.ts';
 export type { WorldHandles } from './world.ts';
 export { createLoop } from './loop.ts';
 export type { PhysicsLoop } from './loop.ts';
@@ -427,6 +427,7 @@ export function createPhysicsWorld(
     Matter.Engine.update(world.engine, PHYS.dtMs);
     world.applySpeedClamps();
     world.applyRollingDecel(PHYS.dtS);
+    world.applyAirDrag(PHYS.dtS);
     if (session?.releasing && releaseDone(session, world, performance.now())) {
       const done = session;
       session = null;
