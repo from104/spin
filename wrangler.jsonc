@@ -1,8 +1,8 @@
 // spin.atit.app 을 Cloudflare Workers 로 — 정적 앱(dist/) + 공유 링크(/api/share, R2)
 // 조사: docs/MIGRATION-SURVEY-2026-12.md. 입구 코드: server/cf/worker.ts.
 //
-// ⚠️ 아직 `routes` 가 없다 — workers.dev 미리보기만. spin.atit.app 을 이쪽으로 돌리는 것은
-//    미리보기 검증 뒤 기현님 결정으로 따로 한다(그때 routes 또는 custom_domain 을 단다).
+// 2026-12-07 spin.atit.app 을 custom domain 으로 이 Worker 에 붙였다(기현님 결정).
+// 되돌리는 법: docs/MIGRATION-SURVEY-2026-12.md §7. workers.dev 미리보기도 계속 산다.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "spin",
@@ -11,6 +11,7 @@
   // Buffer·node:crypto 를 app.ts/store.ts 가 쓴다.
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
+  "routes": [{ "pattern": "spin.atit.app", "custom_domain": true }],
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
