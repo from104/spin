@@ -8,8 +8,14 @@ import 'fake-indexeddb/auto'
 // 환경에 따라 깨지거나 살아난다. 'ko-KR' 로 전역 고정해 'auto' 가 테스트에서 항상 'ko' 로
 // 떨어지게 한다 — 지금까지의 모든 한글 리터럴 셀렉터가 그대로 유효한 이유가 이것이다.
 // 영어/일본어 렌더을 보는 테스트는 prefs.language 를 명시값으로 심어 이 감지를 우회한다.
-Object.defineProperty(window.navigator, 'language', { value: 'ko-KR', configurable: true })
-Object.defineProperty(window.navigator, 'languages', { value: ['ko-KR', 'ko'], configurable: true })
+// `// @vitest-environment node` 파일(Cloudflare Worker 테스트 — miniflare 가 jsdom 전역 위에서
+// 못 돈다)에는 DOM 이 없다. 아래 DOM 손질은 전부 DOM 이 있을 때만 한다.
+const hasDom = typeof window !== 'undefined'
+
+if (hasDom) {
+  Object.defineProperty(window.navigator, 'language', { value: 'ko-KR', configurable: true })
+  Object.defineProperty(window.navigator, 'languages', { value: ['ko-KR', 'ko'], configurable: true })
+}
 
 // jsdom 은 Pointer Capture API 를 구현하지 않는다. CourtStage.handlePointerDown 은
 // 드래그를 시작하면서 setPointerCapture 를 부르므로, 폴리필이 없으면 거기서 TypeError 가
@@ -22,7 +28,7 @@ Object.defineProperty(window.navigator, 'languages', { value: ['ko-KR', 'ko'], c
 // pointerup 을 잡은 엘리먼트에 직접 디스패치해야 한다.
 const captured = new WeakMap<Element, Set<number>>()
 
-if (!Element.prototype.setPointerCapture) {
+if (hasDom && !Element.prototype.setPointerCapture) {
   Element.prototype.setPointerCapture = function (pointerId: number) {
     let ids = captured.get(this)
     if (!ids) captured.set(this, (ids = new Set()))
@@ -41,7 +47,7 @@ if (!Element.prototype.setPointerCapture) {
 // TypeError 를 던지고, 그 예외는 React 이벤트 디스패치에 삼켜져 테스트는 초록불로 지나간다.
 // 항상 null(= 아무것도 안 맞음)을 돌려주는 스텁을 깔아 경로가 실제로 실행되게 한다.
 // 트레이 판정 자체를 검증하는 테스트는 이 스텁을 자기 값으로 덮어쓴다.
-if (!document.elementFromPoint) {
+if (hasDom && !document.elementFromPoint) {
   document.elementFromPoint = () => null
 }
 

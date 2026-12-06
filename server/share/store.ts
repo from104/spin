@@ -88,7 +88,8 @@ export function tokenMatches(token: string, expectedHash: string): boolean {
   return timingSafeEqual(got, want)
 }
 
-function newId(): string {
+/** 새 id. R2 저장소(`r2store.ts`)도 같은 알파벳·길이를 쓰도록 내보낸다. */
+export function newId(): string {
   let out = ''
   for (let i = 0; i < ID_LENGTH; i += 1) out += ID_ALPHABET[randomInt(ID_ALPHABET.length)]
   return out

@@ -27,7 +27,10 @@ import type { ShareStore } from './store.ts'
 export const API_BASE = '/api/share'
 
 export interface ShareConfig {
+  /** 파일 저장소의 디렉터리. `store` 를 주면 안 쓴다. */
   dataDir: string
+  /** 저장소 주입 — Cloudflare Worker 는 R2 판(`r2store.ts`)을 넣는다. 없으면 `dataDir` 의 파일 저장소. */
+  store?: ShareStore
   /** 본문 상한(바이트). 넘으면 413. */
   maxBytes: number
   /** 마지막 열람 뒤 이만큼 지나면 만료. */
@@ -111,7 +114,7 @@ export function clientIpOf(headers: ShareHeaders, socketAddress: string | undefi
 export function createApp(config: ShareConfig): ShareApp {
   const clock = config.now ?? Date.now
   const ttlMs = config.ttlDays * DAY_MS
-  const store = createStore(config.dataDir, ttlMs)
+  const store = config.store ?? createStore(config.dataDir, ttlMs)
   const postLimit: RateLimiter = createRateLimiter(config.ratePostPerHour)
   const getLimit: RateLimiter = createRateLimiter(config.rateGetPerHour)
 

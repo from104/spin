@@ -52,6 +52,9 @@
     "deploy": "bash scripts/deploy.sh",
     "_comment:deploy:aws": "spin.atit.app 으로 배포한다(Lightsail 인스턴스의 별도 Apache vhost). PEM 키로 ssh+rsync. 먼저 `npm run deploy:aws -- --dry-run` 으로 확인하라.",
     "deploy:aws": "bash scripts/deploy-aws.sh",
+    "cf:dev": "wrangler dev",
+    "deploy:cf:preview": "npm run build && wrangler deploy",
+    "share:copy-r2": "bash scripts/share-copy-to-r2.sh",
     "typecheck": "tsc -b --noEmit"
   },
   "dependencies": {
@@ -90,9 +93,11 @@
     "@vitest/ui": "^4.1.12",
     "fake-indexeddb": "^6.2.5",
     "jsdom": "^30.0.1",
+    "miniflare": "^5.20261201.0-beta",
     "oxlint": "^1.75.0",
     "typescript": "~6.0.2",
     "vite": "^8.3.8",
-    "vitest": "^4.1.12"
+    "vitest": "^4.1.12",
+    "wrangler": "^4.171.0"
   }
 }
