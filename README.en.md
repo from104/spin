@@ -12,6 +12,7 @@
 <p align="center">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
   <img alt="version 0.6.7" src="https://img.shields.io/badge/version-0.6.7-informational">
+  <a href="https://github.com/microsoft/winget-pkgs/tree/master/manifests/f/from104/SPIN"><img alt="winget: from104.SPIN" src="https://img.shields.io/winget/v/from104.SPIN?label=winget"></a>
   <img alt="Korean, English, Japanese" src="https://img.shields.io/badge/i18n-ko%20%C2%B7%20en%20%C2%B7%20ja-success">
   <a href="CONTRIBUTING.md"><img alt="contributions welcome" src="https://img.shields.io/badge/contributions-welcome-brightgreen"></a>
 </p>
