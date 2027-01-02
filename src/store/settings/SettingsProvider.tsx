@@ -4,6 +4,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { Preferences, PhysicsParams } from '../../storage/prefs.ts';
+import { COURT_COLORS } from '../../core/colors.ts';
+import { CourtBgContext } from '../../render/courtBg.ts';
 import { loadPrefs, savePrefs, resolvePhysics, resetPrefs as resetPrefsStorage } from '../../storage/prefs.ts';
 
 export interface SettingsState {
@@ -64,7 +66,9 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 
   return (
     <SettingsActionsContext.Provider value={actions}>
-      <SettingsStateContext.Provider value={state}>{children}</SettingsStateContext.Provider>
+      <SettingsStateContext.Provider value={state}>
+        <CourtBgContext.Provider value={COURT_COLORS[prefs.courtColor]}>{children}</CourtBgContext.Provider>
+      </SettingsStateContext.Provider>
     </SettingsActionsContext.Provider>
   );
 }

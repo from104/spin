@@ -29,6 +29,7 @@ import { Segmented } from '../../ui/Segmented.tsx';
 import { UI_SCALE_STEPS } from '../../core/uiScale.ts';
 import type { UiScaleStep } from '../../core/uiScale.ts';
 import { useUiScale } from '../../app/useUiScale.ts';
+import { CourtColorPicker } from '../../ui/CourtColorPicker.tsx';
 import { Toggle } from '../../ui/Toggle.tsx';
 import { Button } from '../../ui/Button.tsx';
 import { backupReportLine, restoreBackupFromFile } from './dataExport.ts';
@@ -193,6 +194,9 @@ export function SettingsScreen({ nav, legalDoc }: { nav: HomeNav; legalDoc?: Leg
           </Row>
           <Row title={t('settings.screen.ruleZonesTitle')} desc={t('settings.screen.ruleZonesDesc')}>
             <Toggle checked={prefs.showRuleZones} onChange={(v) => setPrefs({ showRuleZones: v })} ariaLabel={t('settings.screen.ruleZonesTitle')} />
+          </Row>
+          <Row title={t('courtColor.title')} desc={t('courtColor.desc')}>
+            <CourtColorPicker showNames />
           </Row>
           {/* PLAN-UI-SCALE 결정 2·3 — 8단 + 자동.
               ⚠️ 자동이 고른 값을 **부제에 그대로 보여 준다.** 이 계산은 기기마다 다른 답을 내는데

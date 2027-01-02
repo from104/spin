@@ -454,6 +454,11 @@ describe('3.0 저장 왕복 — 화이트리스트 조립부에 안 적힌 필�
     expect(loadPrefs().board.simple).toBe(true);
     expect(validatePrefs({ board: { simple: 'yes' } }).value.board.simple).toBe(false);
   });
+  it('코트 색(courtColor)은 저장 왕복을 견디고, 모르는 이름은 기본 초록으로', () => {
+    savePrefs({ ...makeDefaultPrefs(), courtColor: 'wood' });
+    expect(loadPrefs().courtColor).toBe('wood');
+    expect(validatePrefs({ courtColor: 'toString' }).value.courtColor).toBe('green');
+  });
   it('조정 모드 속도 단계(drive.speed)는 저장 왕복을 견디고, 범위 밖은 기본 단계로', () => {
     savePrefs({ ...makeDefaultPrefs(), drive: { speed: 5 } });
     expect(loadPrefs().drive.speed).toBe(5);

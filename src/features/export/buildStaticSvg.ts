@@ -793,7 +793,7 @@ export function buildStaticSvg(frame: RenderFrame, opts: StaticSceneOpts, order?
     // 그려지므로 이 사각형이 보이는 곳은 **네 모서리 바깥과 캡션 띠**다. 캡션 글자가 흰색인
     // 것도 같은 지시다(staticSceneLayout 의 CAPTION_INK).
     (bg === 'black' ? `<rect x="0" y="0" width="${num(m.vbW)}" height="${num(m.totalH)}" fill="#000000"/>` : '') +
-    `<rect x="0" y="0" width="${num(m.vbW)}" height="${num(m.vbH)}" rx="${EXPORT_LAYOUT.courtRx}" fill="${COURT_BG}"/>` +
+    `<rect x="0" y="0" width="${num(m.vbW)}" height="${num(m.vbH)}" rx="${EXPORT_LAYOUT.courtRx}" fill="${opts.courtBg ?? COURT_BG}"/>` +
     // §3.5 표준 z-order: 코트면 → 격자 → **규칙 존** → 진영 깃발 → 규칙 표시 → **골대** →
     // 개체 목록. 편집 화면(CourtStage: CourtSurface → GridOverlay → RuleZones → SideMarks →
     // RuleOverlay → ObjectLayer[골대 → 개체])과 **한 칸도 다르지 않다.**

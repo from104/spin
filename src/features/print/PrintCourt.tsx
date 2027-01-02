@@ -19,10 +19,11 @@
 // 별개다 — 다크 테마 사용자가 인쇄해도 **종이는 언제나 같아야** 하기 때문이다.
 import { useId, useMemo } from 'react';
 import { CHAIR, BALL, COURT_SURFACE_RX, NOTE } from '../../core/constants.ts';
-import { COURT_BG, OBJ_STROKE, CONE_COLORS, ARROW_CASING, NOTE_FILL, NOTE_FOLD_FILL, NOTE_PLACEHOLDER_FILL } from '../../core/colors.ts';
+import { OBJ_STROKE, CONE_COLORS, ARROW_CASING, NOTE_FILL, NOTE_FOLD_FILL, NOTE_PLACEHOLDER_FILL } from '../../core/colors.ts';
 import { courtDefFor } from '../../model/court.ts';
 import { ARROW_STYLE, arrowColor, arrowPath, headFromOf, headToOf } from '../../model/arrow.ts';
 import type { Drill, DrillStep } from '../../model/drill.ts';
+import { useCourtBg } from '../../render/courtBg.ts';
 import { COURT_LINE_WEIGHTS, CourtSurface } from '../../render/CourtSurface.tsx';
 import { GoalPostMarks } from '../../render/courtLines/GoalPostMarks.tsx';
 import { GridOverlay } from '../../render/GridOverlay.tsx';
@@ -105,6 +106,7 @@ export function PrintCourt({ drill, step, ariaLabel, view }: PrintCourtProps) {
   const usedColors = Array.from(new Set([...step.arrows.map((a) => arrowColor(a)), ...(step.strokes ?? []).map((s) => strokeColor(s))]));
   const usedWidths = Array.from(new Set((step.strokes ?? []).map((s) => strokeWidthOf(s))));
   const locale = useLocale();
+  const courtBg = useCourtBg();
   // 개체 표시 순서(z-order, 2026-09-06 · PLAN-Z-ORDER 결정 12) — 판·시연·PNG 와 **같은 함수**다.
   // ⚠️ 여기서 종류별로 다시 늘어놓지 마라. 종이가 판과 다른 순서를 쓰면 코치가 판에서 본
   //    그림과 손에 든 종이가 달라진다(그 사고가 이 저장소에서 네 번 났다 — renderPaths.ts).
@@ -129,7 +131,7 @@ export function PrintCourt({ drill, step, ariaLabel, view }: PrintCourtProps) {
       <defs>
         <ArrowMarkers uid={uid} colors={usedColors} widths={usedWidths} />
       </defs>
-      <rect width={def.vbW} height={def.vbH} rx={COURT_SURFACE_RX} fill={COURT_BG} />
+      <rect width={def.vbW} height={def.vbH} rx={COURT_SURFACE_RX} fill={courtBg} />
       <CourtSurface mode={drill.courtMode} size={drill.courtSize} variant="present" />
 
       {/* 격자·규칙 존 — 화면과 **같은 컴포넌트**다(둘 다 순수 memo 라 writer 없이 선다).

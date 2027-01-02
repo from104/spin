@@ -4,6 +4,7 @@
 // 바꾸는 마이그레이션은 index.html 부트 스크립트도 같은 커밋에서 함께 고쳐야 한다.
 import { clamp } from '../core/geom.ts';
 import { DEFAULT_ZONES, DRIVE } from '../core/constants.ts';
+import { COURT_COLOR_KEYS, type CourtColorKey } from '../core/colors.ts';
 import type { ZoneConfig } from '../model/chair.ts';
 import type { Repair } from '../model/validate.ts';
 import { migrateDoc, PREFS_MIGRATIONS } from '../model/migrate.ts';
@@ -59,6 +60,10 @@ export interface Preferences {
   showGrid: boolean;
   showGridLabels: boolean;
   showRuleZones: boolean;
+  /** 코트 바닥색. hex 가 아니라 이름을 저장한다 — 색값을 다듬어도 저장본을 옮길 필요가 없다.
+   *  드릴이 아니라 기기 설정이다(격자·심플 모드와 같다). 내보내기·인쇄도 이 색을 쓴다.
+   *  스키마 도장은 올리지 않는다(키 추가 — 없거나 모르는 이름이면 기본 초록). */
+  courtColor: CourtColorKey;
   /** 편집기 인스펙터를 판 옆에 **붙박이**로 둘지(결정 ③A). 기본은 false = 판 위 오버레이 시트다.
    *  기기를 옮겨도 따라오는 취향이라 prefs 에 남기고, 좁은 컨테이너(<1100)에서는 이 값이
    *  true 여도 오버레이로 물러난다(features/editor/inspectorLayout.ts). */
@@ -167,6 +172,7 @@ export const makeDefaultPrefs = (): Preferences => ({
   showGrid: true,
   showGridLabels: true,
   showRuleZones: true,
+  courtColor: 'green',
   inspectorPinned: false,
   present: { autoFullscreen: false, wakeLock: true },
   a11y: { largeTargets: false, uiScale: 'auto', reduceMotion: 'system', singleKeyShortcuts: 'on', sound: true },
@@ -257,6 +263,7 @@ export function validatePrefs(raw: unknown): { value: Preferences; repairs: Repa
     showGrid: bool(raw.showGrid, d.showGrid),
     showGridLabels: bool(raw.showGridLabels, d.showGridLabels),
     showRuleZones: bool(raw.showRuleZones, d.showRuleZones),
+    courtColor: COURT_COLOR_KEYS.find((k) => k === raw.courtColor) ?? d.courtColor,
     inspectorPinned: bool(raw.inspectorPinned, d.inspectorPinned),
     present: {
       autoFullscreen: bool(presentRaw.autoFullscreen, d.present.autoFullscreen),

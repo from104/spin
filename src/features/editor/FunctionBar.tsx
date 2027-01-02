@@ -63,6 +63,7 @@ import { OptionText } from '../../ui/OptionText.tsx';
 import { COURT_DEFS, COURT_SIZE_LABELS, COURT_SIZES, courtDefFor, type CourtMode, type CourtSize } from '../../model/court.ts';
 import type { Drill, TeamSide, TeamStyle } from '../../model/drill.ts';
 import type { StepId } from '../../core/ids.ts';
+import { CourtColorPicker } from '../../ui/CourtColorPicker.tsx';
 import { useSettingsActions, useSettingsState } from '../../store/settings/SettingsProvider.tsx';
 import { prunePhysics } from '../../storage/prefs.ts';
 import { useT } from '../../i18n/useT.ts';
@@ -754,6 +755,11 @@ export function FunctionBar({
               text={t('editor.functionBar.viewDrawer.ruleZone.name')}
               hint={t('editor.functionBar.viewDrawer.ruleZone.title', { key: keyLabel('view.ruleZones') })}
             />
+            {/* 견본에는 이름이 없으므로 고른 색 이름을 제목에 적는다. */}
+            <p style={SECTION_LABEL}>{`${t('courtColor.title')}: ${t(`courtColor.${prefs.courtColor}`)}`}</p>
+            <div data-testid="court-color">
+              <CourtColorPicker />
+            </div>
           </div>
 
           {/* ── 2026-11-19 기현님 지시 *"기본, 심플 모드 완전 분리. 심플모드에서는 물리상호, 앵커로 잡아 끌기, 마우스로 끌어 회전

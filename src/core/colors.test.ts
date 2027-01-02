@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
+import { compositeOver } from '../styles/contrastMath.ts';
 import {
   BALL_FILL,
   DRILL_TYPE_COLORS,
   CONE_COLORS,
+  COURT_COLORS,
   GK_AWAY_COLOR,
   GK_HOME_COLOR,
+  OBJ_STROKE,
+  OBJ_STROKE_DARK,
   inkFor,
   relLuminance,
 } from './colors.ts';
@@ -89,6 +93,13 @@ describe('콘 2색', () => {
 
   it('흰 테두리가 코트 녹색 대비 3:1 을 넘는다 (SC 1.4.11 — 콘의 식별 근거)', () => {
     expect(contrastRatio('#ffffff', COURT_BG_DARK)).toBeGreaterThanOrEqual(3);
+  });
+
+  // 코트 색을 고르면 이 면 위의 모든 테두리가 그 색을 바닥으로 삼는다 — 밝은 색을 하나 더하면 흰 선이 사라진다.
+  it.each(Object.entries(COURT_COLORS))('고를 수 있는 코트 색 %s 위에서 밝은·어두운 테두리가 모두 3:1 을 넘는다', (_name, bg) => {
+    for (const stroke of [OBJ_STROKE, OBJ_STROKE_DARK]) {
+      expect(contrastRatio(compositeOver(stroke, bg), bg)).toBeGreaterThanOrEqual(3);
+    }
   });
 });
 

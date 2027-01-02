@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog], and this project follows [Semantic Ve
 
 ## [Unreleased]
 
+### Added
+
+- Court color — green, blue, wood, or gray. Choose it in [Board settings] or the settings screen; it applies to editing, presenting, thumbnails, PNG, video, and print
+
 ### Changed
 
 - Ball bounce and slowdown tuned to the ball physics model — harder rebound off a wheelchair's front guard, and more air drag at speed so hard shots roll less far

@@ -38,6 +38,8 @@ import { ExportSheet } from './ExportSheet.tsx';
 import { backupFileName, sceneFileName, videoFileName } from './exportNames.ts';
 import type { VideoExportHooks, VideoExportOpts, VideoExportResult } from './video/encodeDrillVideo.ts';
 import { rasterizeFrameToPng } from './rasterize.ts';
+import { COURT_COLORS } from '../../core/colors.ts';
+import { makeDefaultPrefs, resetPrefs, savePrefs } from '../../storage/prefs.ts';
 import { downloadBlob } from '../../storage/files.ts';
 import { createDrill } from '../../model/defaults.ts';
 import { ToastProvider, useToast } from '../../store/toast/ToastProvider.tsx';
@@ -183,6 +185,15 @@ describe('[그림] → 4.4 의 래스터 어댑터를 부른다', () => {
     expect(filename).toBe(sceneFileName('자유 전술판', 0));
     expect(filename).toMatch(/\.png$/);
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('고른 코트 색이 옵션에 실린다 — 빠지면 화면은 나무색인데 그림·영상만 초록이다', async () => {
+    savePrefs({ ...makeDefaultPrefs(), courtColor: 'wood' });
+    renderSheet(true);
+    await userEvent.click(screen.getByRole('button', { name: /^그림 \(PNG\)/ }));
+    await waitFor(() => expect(rasterMock).toHaveBeenCalledTimes(1));
+    expect(rasterMock.mock.calls[0]![1].courtBg).toBe(COURT_COLORS.wood);
+    resetPrefs();
   });
 
   it('그 스텝의 작도 도형이 옵션에 실린다 — 화면에는 있고 PNG 에만 없던 사고(2026-08-17 기현님 신고)', async () => {

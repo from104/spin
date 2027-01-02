@@ -77,6 +77,7 @@ import { sceneOrder } from '../../model/zOrder.ts';
 import { ShareLinkModal } from '../library/ShareLinkModal.tsx';
 import { useT } from '../../i18n/useT.ts';
 import { useLocale } from '../../i18n/useLocale.ts';
+import { useCourtBg } from '../../render/courtBg.ts';
 import { storageErrorText } from '../../i18n/storageError.ts';
 
 export interface ExportSheetProps {
@@ -143,6 +144,7 @@ export function ExportSheet({ open, onClose, mode = 'drill', drill, stepIndex, c
   const toast = useToast();
   const t = useT();
   const locale = useLocale();
+  const courtBg = useCourtBg();
   const [printDoc, setPrintDoc] = useState<PrintDoc | null>(null);
   // 공유 링크 모달(PLAN-SHARE-LINK 결정 11). PrintRoot 와 **같은 이유**로 시트 밖에 산다:
   // 링크를 고르는 순간 시트는 닫히기 때문이다(모달 둘을 겹쳐 세우면 포커스 트랩이 둘이 된다).
@@ -282,6 +284,7 @@ export function ExportSheet({ open, onClose, mode = 'drill', drill, stepIndex, c
     showRuleZones,
     // 심플 모드 — 이 한 줄이 빠지면 화면은 원인데 카톡으로 보낸 그림·영상만 차체다(위 목록과 같은 부류의 사고).
     chairDisc,
+    courtBg,
   };
 
   /** 스텝 하나 → PNG 한 장. 옵션 조립이 길어 따로 뺀다 — 루프 안에 두면 "무엇이 스텝마다

@@ -92,6 +92,8 @@ export interface StaticSceneOpts {
   /** 심플 모드(prefs.board.simple) — 휠체어를 **원**으로 굽는다(model/chairDisc.ts). 화면과 같은 스위치다:
    *  "보이는 것 = 내보내지는 것"(PLAN-SIMPLE-DRIVE 결정 A3). 안 넘기면 실물 차체. */
   chairDisc?: boolean;
+  /** 코트 바닥색(hex). 화면의 `useCourtBg()` 와 같은 값을 넘긴다. 안 넘기면 기본 초록. */
+  courtBg?: string;
   caption?: SceneCaption | null;
 }
 

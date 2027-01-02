@@ -1,6 +1,7 @@
 // 4.4 PNG — `buildStaticSvg` 가드. 이 파일의 단언 하나하나가 계획서 §6.2 의 실패 형태
 // 하나씩에 대응한다. 각 가드마다 **대조군**을 함께 둔다 — "출력이 비어서 통과" 와
 // "정규식이 원래 아무것도 못 잡아서 통과" 를 둘 다 막기 위해서다.
+import { COURT_COLORS } from '../../core/colors.ts';
 import { describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -62,6 +63,12 @@ describe('buildStaticSvg — 계획서 §6.2 가드 5종', () => {
     // 대조군: 값이 실재하는 픽셀이다(0 이나 NaN 이 아니다).
     expect(m.widthPx).toBeGreaterThan(300);
     expect(m.heightPx).toBeGreaterThan(150);
+  });
+
+  it('고른 코트 색으로 굽는다', () => {
+    const opts = { ...OPTS, courtBg: COURT_COLORS.wood };
+    expect(buildStaticSvg(makeFrame(), opts)).toContain(`fill="${COURT_COLORS.wood}"`);
+    expect(buildStaticSvg(makeFrame(), opts)).not.toContain(`fill="${COURT_COLORS.green}"`);
   });
 
   it('자립 문서다 — xmlns 가 있고 외부 참조(http/url(...)/@font-face)가 없다', () => {

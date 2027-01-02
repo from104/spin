@@ -8,10 +8,10 @@
 // 팀 색은 호출부가 넘긴다(teamColors). model 전체가 아니라 thumb 타입에만 의존하기 위해
 // TeamStyle(model/drill.ts)이 아니라 평범한 문자열 색 4개를 받는다.
 import { courtDefFor, type CourtMode, type CourtSize } from '../model/court.ts';
+import { useCourtBg } from './courtBg.ts';
 import type { ThumbSpec } from '../model/thumb.ts';
 import type { ReactNode } from 'react';
 import {
-  COURT_BG,
   OBJ_STROKE,
   BALL_FILL,
   CONE_COLORS,
@@ -170,6 +170,7 @@ export function CourtThumbnail({
   const def = courtDefFor(mode, size);
   const t = useT();
   const locale = useLocale();
+  const courtBg = useCourtBg();
 
   // 개체 한 장 = 노드 하나. 종류별 그리는 법은 예전 그대로이고(아래 각 case), 바뀐 것은 "어느
   // 차례로 놓느냐" 뿐이다. 키는 종류 접두 + 첨자 — 한 배열에 섞이므로 첨자만으로는 겹친다.
@@ -313,7 +314,7 @@ export function CourtThumbnail({
       role="img"
       aria-label={t('courtThumbnail.previewAriaLabel', { label: def.label[locale] })}
     >
-      <rect width={def.vbW} height={def.vbH} rx={COURT_SURFACE_RX} fill={COURT_BG} />
+      <rect width={def.vbW} height={def.vbH} rx={COURT_SURFACE_RX} fill={courtBg} />
       <CourtSurface mode={mode} size={size} variant="thumb" />
       {/* ── 개체 — 표시 순서대로 한 장씩(2026-09-06, PLAN-Z-ORDER 결정 12) ────────────────
           `nodes` 는 §3.5 **기본층** 순서(`DEFAULT_TIERS`: 도형 → 콘 → 획 → 화살표 → 휠체어 → 공
