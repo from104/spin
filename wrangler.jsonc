@@ -1,0 +1,36 @@
+// spin.atit.app 을 Cloudflare Workers 로 — 정적 앱(dist/) + 공유 링크(/api/share, R2)
+// 조사: docs/MIGRATION-SURVEY-2026-12.md. 입구 코드: server/cf/worker.ts.
+//
+// 2026-12-07 spin.atit.app 을 custom domain 으로 이 Worker 에 붙였다(기현님 결정).
+// 되돌리는 법: docs/MIGRATION-SURVEY-2026-12.md §7. workers.dev 미리보기도 계속 산다.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "spin",
+  "main": "server/cf/worker.ts",
+  "compatibility_date": "2026-12-01",
+  // Buffer·node:crypto 를 app.ts/store.ts 가 쓴다.
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "routes": [{ "pattern": "spin.atit.app", "custom_domain": true }],
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    // Apache 의 `FallbackResource /index.html` 자리.
+    "not_found_handling": "single-page-application",
+    // Worker 코드는 /api/* 에서만 돈다. 나머지는 정적 자산이 바로 나간다(요청 요금도 안 붙는다).
+    "run_worker_first": ["/api/*"]
+  },
+  "r2_buckets": [
+    { "binding": "SHARE_BUCKET", "bucket_name": "spin-share" }
+  ],
+  "vars": {
+    "SHARE_MAX_BYTES": "262144",
+    "SHARE_TTL_DAYS": "180",
+    "SHARE_ALLOWED_ORIGINS": "*",
+    "SHARE_RATE_POST": "30",
+    "SHARE_RATE_GET": "600"
+  },
+  // 만료본 청소(옛 서버의 setInterval). 하루 한 번이면 넉넉하다 — GET 때마다 그 자리 판정도 한다.
+  "triggers": { "crons": ["17 3 * * *"] },
+  "observability": { "enabled": true }
+}

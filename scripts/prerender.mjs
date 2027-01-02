@@ -67,9 +67,11 @@ function render(page) {
     `<meta property="og:title" content="${attr(page.title)}" />`,
     `<meta property="og:description" content="${attr(page.description)}" />`,
     `<meta property="og:url" content="${canonical}" />`,
-    `<meta property="og:image" content="${SITE_ORIGIN}/icon-512.png" />`,
+    `<meta property="og:image" content="${SITE_ORIGIN}/og.png" />`,
+    `<meta property="og:image:width" content="1200" />`,
+    `<meta property="og:image:height" content="630" />`,
     `<meta property="og:locale" content="${page.ogLocale}" />`,
-    `<meta name="twitter:card" content="summary" />`,
+    `<meta name="twitter:card" content="summary_large_image" />`,
     `<script type="application/ld+json">${JSON.stringify(page.jsonLd)}</script>`,
   ].join('\n    ');
 

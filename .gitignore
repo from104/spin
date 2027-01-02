@@ -68,3 +68,6 @@ client_secret_*
 # docs/PLAN-TEST-SUITE.md §6.
 test-results/
 playwright-report/
+
+# Cloudflare wrangler 로컬 상태(wrangler dev 의 R2 사본 등)
+.wrangler/
